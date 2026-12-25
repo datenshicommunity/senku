@@ -62,9 +62,11 @@ def _drain_length(beatmap: OsuBeatmap) -> int:
 
 
 def calculate_difficulty_peppy_stars_for(beatmap: OsuBeatmap) -> int:
-    object_count = len(beatmap.objects)
-    return calculate_difficulty_peppy_stars(beatmap.circle_size, beatmap.overall_difficulty, beatmap.drain_rate,
-                                             object_count, _drain_length(beatmap))
+    circle_size, overall_difficulty, drain_rate = beatmap.unmodded_difficulty or (
+        beatmap.circle_size, beatmap.overall_difficulty, beatmap.drain_rate,
+    )
+    return calculate_difficulty_peppy_stars(circle_size, overall_difficulty, drain_rate,
+                                             len(beatmap.objects), _drain_length(beatmap))
 
 
 def calculate_spinner_score(duration_ms: float) -> float:

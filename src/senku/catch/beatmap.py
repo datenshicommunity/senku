@@ -11,7 +11,9 @@ from dataclasses import dataclass, field
 from enum import Enum, auto
 
 from .._diffutils import apply_difficulty_mods
-from .._legacy_beat_length import TimingPoint, beat_length_at, precision_adjusted_beat_length
+from .._legacy_beat_length import (
+    TimingPoint, beat_length_at, parse_format_version, precision_adjusted_beat_length, tick_distance_multiplier,
+)
 from .._legacy_random import LegacyRandom
 from .._slider_events import generate_slider_events
 from .._slider_path import build_path, path_length, position_at, slider_curve_would_throw
@@ -79,15 +81,20 @@ def _scale_from_circle_size(cs: float) -> float:
 
 
 def parse_osu_file(text: str, mods: frozenset[str] = frozenset()) -> CatchBeatmap:
+    lines = text.splitlines()
+    format_version = parse_format_version(lines)
+
     section = None
     circle_size = 4.0
     approach_rate = 5.0
+    overall_difficulty = 5.0
+    ar_specified = False
     slider_multiplier = 1.4
     slider_tick_rate = 1.0
     timing_points: list[TimingPoint] = []
     raw_objects: list[list[str]] = []
 
-    for raw_line in text.splitlines():
+    for raw_line in lines:
         line = raw_line.strip()
         if not line or line.startswith("//"):
             continue
@@ -102,6 +109,9 @@ def parse_osu_file(text: str, mods: frozenset[str] = frozenset()) -> CatchBeatma
                 circle_size = float(value.strip())
             elif key == "ApproachRate":
                 approach_rate = float(value.strip())
+                ar_specified = True
+            elif key == "OverallDifficulty":
+                overall_difficulty = float(value.strip())
             elif key == "SliderMultiplier":
                 slider_multiplier = float(value.strip())
             elif key == "SliderTickRate":
@@ -132,11 +142,15 @@ def parse_osu_file(text: str, mods: frozenset[str] = frozenset()) -> CatchBeatma
         if section == "HitObjects":
             raw_objects.append(line.split(","))
 
+    if not ar_specified:
+        # Old maps have no ApproachRate line; it follows the overall difficulty.
+        approach_rate = overall_difficulty
+
     timing_points.sort(key=lambda tp: tp.time)
 
     # Catch only uses CS (catcher width) and AR (approach-rate-driven performance
-    # bonuses downstream) out of the four BeatmapDifficulty stats -- OD/HP aren't
-    # tracked at all, so 0.0 placeholders are discarded from the shared helper.
+    # bonuses downstream) out of the four BeatmapDifficulty stats, so 0.0
+    # placeholders for OD/HP are discarded from the shared helper.
     circle_size, approach_rate, _, _ = apply_difficulty_mods(circle_size, approach_rate, 0.0, 0.0, mods)
 
     objects: list[CatchObject] = []
@@ -205,7 +219,7 @@ def parse_osu_file(text: str, mods: frozenset[str] = frozenset()) -> CatchBeatma
 
         if object_type & _SLIDER_FLAG:
             slider_objects, last_control_x = _convert_slider(
-                fields, x, start_time, timing_points, slider_multiplier, slider_tick_rate, rng,
+                fields, x, start_time, timing_points, slider_multiplier, slider_tick_rate, format_version, rng,
             )
             objects.extend(slider_objects)
             if rng is not None:
@@ -242,7 +256,7 @@ def _parse_curve(field5: str) -> tuple[str, list[tuple[float, float]]]:
 
 
 def _convert_slider(fields: list[str], head_x: float, start_time: float, timing_points: list[TimingPoint],
-                     slider_multiplier: float, slider_tick_rate: float,
+                     slider_multiplier: float, slider_tick_rate: float, format_version: int,
                      rng: LegacyRandom | None) -> tuple[list[CatchObject], float]:
     head_y = float(fields[1])
     curve_type, extra_points = _parse_curve(fields[5])
@@ -270,7 +284,9 @@ def _convert_slider(fields: list[str], head_x: float, start_time: float, timing_
     scoring_distance = velocity * raw_beat_length
     # GenerateTicks=false (a green line with a literal NaN beatLength) means no
     # ticks/droplets at all for this slider -- see osu/beatmap.py's identical fix.
-    tick_distance = (scoring_distance / slider_tick_rate) if generate_ticks else math.inf
+    tick_distance = math.inf
+    if generate_ticks:
+        tick_distance = scoring_distance / slider_tick_rate * tick_distance_multiplier(format_version, scroll_speed)
 
     span_duration = path_distance / velocity if velocity > 0 else 0.0
 
