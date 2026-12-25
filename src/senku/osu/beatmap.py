@@ -11,8 +11,12 @@ import math
 from dataclasses import dataclass, field
 from enum import Enum, auto
 
+import numpy as np
+
 from .._diffutils import apply_difficulty_mods, unchecked_int32
-from .._legacy_beat_length import TimingPoint, beat_length_at, precision_adjusted_beat_length
+from .._legacy_beat_length import (
+    TimingPoint, beat_length_at, parse_format_version, precision_adjusted_beat_length, tick_distance_multiplier,
+)
 from .._slider_events import generate_slider_events
 from .._slider_path import build_path, path_length, position_at, slider_curve_would_throw
 from .._diffutils import hypot
@@ -113,6 +117,9 @@ class OsuBeatmap:
     stack_leniency: float
     objects: list[OsuObject] = field(default_factory=list)
     breaks: list[tuple[float, float]] = field(default_factory=list)
+    # (circle size, overall difficulty, drain rate) before HR/EZ/DA. The ScoreV1 difficulty multiplier
+    # is a property of the map as uploaded, so it must not see the modded values.
+    unmodded_difficulty: tuple[float, float, float] | None = None
 
     @property
     def scale(self) -> float:
@@ -124,7 +131,10 @@ class OsuBeatmap:
 
     @property
     def preempt(self) -> float:
-        return _difficulty_range(self.approach_rate, PREEMPT_MAX, PREEMPT_MID, PREEMPT_MIN)
+        # Whole milliseconds, truncated, like the reference's integer preempt. The reference stores AR in single
+        # precision; truncating the double instead would turn AR 9.4 (540ms) into 539ms.
+        approach_rate = float(np.float32(self.approach_rate))
+        return float(int(_difficulty_range(approach_rate, PREEMPT_MAX, PREEMPT_MID, PREEMPT_MIN)))
 
     @property
     def hit_window_great(self) -> float:
@@ -173,12 +183,7 @@ def _parse_curve(field5: str) -> tuple[str, list[tuple[float, float]]]:
 
 def parse_osu_file(text: str, mods: frozenset[str] = frozenset(), difficulty_adjust: dict[str, float] | None = None) -> OsuBeatmap:
     lines = text.splitlines()
-    format_version = 14
-    if lines and lines[0].strip().lower().startswith("osu file format v"):
-        try:
-            format_version = int(lines[0].strip().rsplit("v", 1)[-1])
-        except ValueError:
-            format_version = 14
+    format_version = parse_format_version(lines)
 
     section = None
     circle_size = 5.0
@@ -263,6 +268,8 @@ def parse_osu_file(text: str, mods: frozenset[str] = frozenset(), difficulty_adj
     if not ar_specified:
         approach_rate = overall_difficulty
 
+    unmodded_difficulty = (circle_size, overall_difficulty, drain_rate)
+
     circle_size, approach_rate, overall_difficulty, drain_rate = apply_difficulty_mods(
         circle_size, approach_rate, overall_difficulty, drain_rate, mods,
     )
@@ -343,7 +350,7 @@ def parse_osu_file(text: str, mods: frozenset[str] = frozenset(), difficulty_adj
                 end_time=end_time, scale=scale,
             ))
         elif object_type & _SLIDER_FLAG:
-            objects.append(_convert_slider(fields, x, y, start_time, timing_points, slider_multiplier, slider_tick_rate, scale, reflect_y))
+            objects.append(_convert_slider(fields, x, y, start_time, timing_points, slider_multiplier, slider_tick_rate, format_version, scale, reflect_y))
         else:
             objects.append(OsuObject(
                 kind=OsuObjectKind.CIRCLE, start_time=start_time, position=(x, y), end_position=(x, y),
@@ -356,6 +363,7 @@ def parse_osu_file(text: str, mods: frozenset[str] = frozenset(), difficulty_adj
         circle_size=circle_size, approach_rate=approach_rate, overall_difficulty=overall_difficulty,
         drain_rate=drain_rate, slider_multiplier=slider_multiplier, slider_tick_rate=slider_tick_rate,
         format_version=format_version, stack_leniency=stack_leniency, objects=objects, breaks=breaks,
+        unmodded_difficulty=unmodded_difficulty,
     )
 
     _apply_stacking(beatmap)
@@ -365,7 +373,7 @@ def parse_osu_file(text: str, mods: frozenset[str] = frozenset(), difficulty_adj
 
 def _convert_slider(fields: list[str], head_x: float, head_y: float, start_time: float,
                      timing_points: list[TimingPoint], slider_multiplier: float, slider_tick_rate: float,
-                     scale: float, reflect_y: bool = False) -> OsuObject:
+                     format_version: int, scale: float, reflect_y: bool = False) -> OsuObject:
     curve_type, extra_points = _parse_curve(fields[5])
     if reflect_y:
         extra_points = [(px, PLAYFIELD_HEIGHT - py) for px, py in extra_points]
@@ -403,7 +411,9 @@ def _convert_slider(fields: list[str], head_x: float, head_y: float, start_time:
     # no ticks at all for this slider -- TickDistance becomes Infinity, which
     # the length-clamp in generate_slider_events() already reduces to "no
     # ticks fit" without any further special-casing there.
-    tick_distance = (scoring_distance / slider_tick_rate) if generate_ticks else math.inf
+    tick_distance = math.inf
+    if generate_ticks:
+        tick_distance = scoring_distance / slider_tick_rate * tick_distance_multiplier(format_version, scroll_speed)
 
     span_duration = path_distance / velocity if velocity > 0 else 0.0
     duration = span_count * path_distance / velocity if velocity > 0 else 0.0
@@ -437,8 +447,7 @@ def _distance(a: tuple[float, float], b: tuple[float, float]) -> float:
 
 
 def _stack_threshold(beatmap: OsuBeatmap, obj: OsuObject) -> float:
-    preempt = _difficulty_range(beatmap.approach_rate, PREEMPT_MAX, PREEMPT_MID, PREEMPT_MIN)
-    return int(preempt) * beatmap.stack_leniency
+    return beatmap.preempt * beatmap.stack_leniency
 
 
 def _apply_stacking(beatmap: OsuBeatmap) -> None:

@@ -134,7 +134,7 @@ def build_difficulty_hit_objects(beatmap: OsuBeatmap, clock_rate: float = 1.0, h
         else:
             last_object_end_delta_time = adjusted_delta_time
 
-        time_fade_in = hidden_time_fade_in if hidden else default_time_fade_in
+        time_fade_in = hidden_time_fade_in if hidden and base_object.kind != OsuObjectKind.SLIDER else default_time_fade_in
 
         do = OsuDifficultyHitObject(
             obj=base_object, last_obj=last_object, index=len(result), clock_rate=clock_rate,
