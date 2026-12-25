@@ -37,10 +37,11 @@ CASES = [
     pytest.param("5136658.osu", {"HR"}, 1.0, True, False, {"HR"},
                  dict(n300=110, n100=1, n50=0, n_miss=0), 159,
                  6.990720867462706, 376.57139998962424, id="HD+HR"),
-    # real API score: sr=3.7828803545632175, pp=141.17136140310262 -- diff ~5e-6%.
+    # cross-validated against the official calculator, 2026.1204.0 packages: sr=3.7787332183155726,
+    # pp=141.0097901334077. (An older osu! API value, sr=3.7828803545632175, still faded sliders in with Hidden.)
     pytest.param("5127976.osu", {"HR"}, 1.5, True, True, {"HR"},
                  dict(n300=109, n100=0, n50=0, n_miss=0), 158,
-                 3.7828801586314085, 141.17135396655178, id="HD+HR+DT+FL"),
+                 3.7787330240899513, 141.00978278165692, id="HD+HR+DT+FL"),
     # cross-validated against real .NET PerformanceCalculator: sr=2.3113901748803234, pp=6.543311456312743.
     pytest.param("5127976.osu", set(), 1.0, False, False, {"NF"},
                  dict(n300=100, n100=6, n50=3, n_miss=3), 130,
@@ -76,11 +77,11 @@ CASES = [
     # Cross-validated against real .NET PerformanceCalculator: sr=6.818418495931014, pp=361.545073470113.
     pytest.param("5381367.osu", set(), 1.0, False, False, {"RX"},
                  dict(n300=1096, n100=0, n50=0, n_miss=0), 1372,
-                 6.818412378284261, 361.5440992252285, id="RX-farm-5381367"),
+                 6.818421362596438, 361.5455301311549, id="RX-farm-5381367"),
     # Cross-validated against real .NET PerformanceCalculator: sr=6.957481669319994, pp=382.62159677220853.
     pytest.param("5645843.osu", set(), 1.0, False, False, {"RX"},
                  dict(n300=1075, n100=0, n50=0, n_miss=0), 1420,
-                 6.957506312712217, 382.6256706536426, id="RX-farm-5645843"),
+                 6.957483584485699, 382.62191348892463, id="RX-farm-5645843"),
     # Cross-validated against real .NET PerformanceCalculator: sr=3.899620680622358, pp=61.81302391580813.
     pytest.param("4601031.osu", set(), 1.0, False, False, {"RX"},
                  dict(n300=528, n100=0, n50=0, n_miss=0), 733,
@@ -380,3 +381,45 @@ def test_osu_extreme_bpm_timing_point_is_clamped(load_fixture):
     attributes = calculate(beatmap)
     assert attributes.star_rating == pytest.approx(0.119846523006125, rel=1e-9)
     assert attributes.max_combo == 3
+
+
+# The expected values below are the official calculator's own output (2026.1204.0 packages, Classic mod on),
+# not senku's. The tolerance only absorbs single-precision rounding in the reference.
+ORACLE_TOLERANCE = 1e-6
+
+
+def _official_case(text, mods, judgements, combo, clock_rate=1.0, legacy_total_score=None):
+    mods = frozenset(mods)
+    beatmap = parse_osu_file(text, mods=mods & {"HR", "EZ"})
+    attributes = calculate(beatmap, clock_rate=clock_rate, hidden="HD" in mods, flashlight="FL" in mods, mods=mods)
+    pp = calculate_pp(attributes, OsuJudgements(**judgements), score_max_combo=combo,
+                      approach_rate=beatmap.approach_rate, overall_difficulty_raw=beatmap.overall_difficulty,
+                      clock_rate=clock_rate, flashlight="FL" in mods, legacy_total_score=legacy_total_score,
+                      mods=mods, drain_rate=beatmap.drain_rate)
+    return attributes, pp
+
+
+def test_osu_back_and_forth_wide_angles_match_official(load_fixture):
+    """Jumps that keep returning to the same middle circle get a reduced wide angle bonus. The check
+    compares the previous object with the one two before it; looking only one back missed the pattern
+    and gave 3.744 stars / 70.21pp here.
+    """
+    attributes, pp = _official_case(load_fixture("std_back_and_forth_edge_case.osu"), set(), dict(n300=48), 48)
+
+    assert attributes.star_rating == pytest.approx(3.380372720354992, rel=ORACLE_TOLERANCE)
+    assert pp == pytest.approx(57.41752720871202, rel=ORACLE_TOLERANCE)
+
+
+@pytest.mark.parametrize("fixture_name, mods, clock_rate, n300, combo, expected_sr, expected_pp", [
+    pytest.param("5127976.osu", {"HD", "FL"}, 1.0, 109, 158, 2.870277488070112, 38.15648884269396, id="5127976-HD+FL"),
+    pytest.param("5136658.osu", {"HD", "FL"}, 1.0, 111, 160, 5.891514636405946, 235.3076618740319, id="5136658-HD+FL"),
+    pytest.param("5127976.osu", {"HD", "HR", "DT", "FL"}, 1.5, 109, 158, 3.7787332183155726, 141.0097901334077,
+                 id="5127976-HD+HR+DT+FL"),
+])
+def test_osu_hidden_flashlight_matches_official(load_fixture, fixture_name, mods, clock_rate, n300, combo,
+                                                expected_sr, expected_pp):
+    """Hidden shortens the fade-in of circles and spinners only; sliders keep their normal fade-in."""
+    attributes, pp = _official_case(load_fixture(fixture_name), mods, dict(n300=n300), combo, clock_rate=clock_rate)
+
+    assert attributes.star_rating == pytest.approx(expected_sr, rel=ORACLE_TOLERANCE)
+    assert pp == pytest.approx(expected_pp, rel=ORACLE_TOLERANCE)
