@@ -455,3 +455,17 @@ def test_osu_old_format_slider_ticks_match_official(load_fixture):
     assert attributes.max_combo == 42
     assert attributes.star_rating == pytest.approx(1.8155025524621657, rel=ORACLE_TOLERANCE)
     assert pp == pytest.approx(20.495859789480097, rel=ORACLE_TOLERANCE)
+
+
+def test_score_tells_nothing_about_misses_when_combo_gives_no_score():
+    from senku.osu.legacy_score import calculate_score_based_miss_count
+
+    def miss_count(**changes):
+        play = dict(
+            max_combo=197, slider_count=12, aim_top_weighted_slider_factor=0.5, legacy_score_base_multiplier=0, legacy_score_multiplier=0.5,
+            maximum_legacy_combo_score=0, nested_score_per_object=100.0, score_max_combo=197, legacy_total_score=22210, accuracy=1.0,
+            count_great=12, count_ok=0, count_meh=0, count_miss=0)
+        return calculate_score_based_miss_count(**{**play, **changes})
+
+    assert miss_count() == 0
+    assert miss_count(score_max_combo=50, count_ok=3, count_great=9) > 0

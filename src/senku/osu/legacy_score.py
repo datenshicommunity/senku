@@ -163,6 +163,10 @@ def calculate_score_based_miss_count(
         max_combo, slider_count, aim_top_weighted_slider_factor, score_max_combo, count_miss, total_imperfect_hits,
     )
 
+    # The easiest maps with very few objects have a multiplier of 0: combo gives no score there, so the score tells nothing about it.
+    if legacy_score_base_multiplier == 0:
+        return maximum_miss_count
+
     score_v1_multiplier = legacy_score_base_multiplier * legacy_score_multiplier
     relevant_combo_per_object = _calculate_relevant_score_combo_per_object(max_combo, maximum_legacy_combo_score, legacy_score_base_multiplier)
 
