@@ -89,7 +89,9 @@ def snap_evaluate(dobjs: list[OsuDifficultyHitObject], index: int, with_slider_t
     velocity_change_multiplier = 0.9
     wiggle_multiplier = 1.02
 
-    last2 = previous(dobjs, index, 1)
+    # Two objects before `last`: an angle's centre is always the middle object, so a back-and-forth
+    # pattern shows up as `last2` and `last` sharing a position (skip counts are zero-based).
+    last2 = previous(dobjs, index, 2)
 
     radius = NORMALISED_RADIUS
     diameter = NORMALISED_DIAMETER

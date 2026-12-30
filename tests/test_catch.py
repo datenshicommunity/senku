@@ -95,3 +95,17 @@ def test_catch_relax_matches_nomod_direction_change_patterns(load_fixture):
 
     assert calculate(zigzag, is_relax=True).star_rating == calculate(zigzag).star_rating
     assert calculate(monotonic, is_relax=True).star_rating == calculate(monotonic).star_rating
+
+
+def test_catch_old_format_map_matches_official(load_fixture):
+    """Format v7 std map: slider ticks ignore slider velocity, and AR follows OD because the map has no AR line.
+    Expected values are the official calculator's output (2026.1204.0 packages).
+    """
+    beatmap = parse_osu_file(load_fixture("old_format_slider_ticks_edge_case.osu"))
+    attributes = calculate(beatmap)
+    pp = calculate_pp(attributes, CatchJudgements(n_fruit=24), max_combo_achieved=40, approach_rate=beatmap.approach_rate)
+
+    assert beatmap.approach_rate == 7.0
+    assert attributes.max_combo == 42
+    assert attributes.star_rating == pytest.approx(2.3261898082285235, rel=1e-6)
+    assert pp == pytest.approx(53.916168621861104, rel=1e-6)

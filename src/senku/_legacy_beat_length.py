@@ -27,6 +27,24 @@ class TimingPoint:
     generate_ticks: bool = True
 
 
+LATEST_FORMAT_VERSION = 14
+
+
+def parse_format_version(lines: list[str]) -> int:
+    """The N of the "osu file format vN" header, or the latest version when the header is missing or malformed."""
+    if lines and lines[0].strip().lower().startswith("osu file format v"):
+        try:
+            return int(lines[0].strip().rsplit("v", 1)[-1])
+        except ValueError:
+            pass
+    return LATEST_FORMAT_VERSION
+
+
+def tick_distance_multiplier(format_version: int, scroll_speed: float) -> float:
+    """Before format v8, slider velocity changed the slider's speed but not the distance between its ticks."""
+    return 1.0 / scroll_speed if format_version < 8 else 1.0
+
+
 def beat_length_at(timing_points: list[TimingPoint], time: float) -> tuple[float, float, bool]:
     beat_length = 500.0
     scroll_speed = 1.0

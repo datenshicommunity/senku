@@ -110,7 +110,9 @@ maps to standard terms as follows):
 | `n_miss` | countmiss (fruit misses + large-droplet misses) |
 
 - `max_combo_achieved` — the combo actually reached in the play.
-- `approach_rate` — pass `beatmap.approach_rate`.
+- `approach_rate` — must already include the clock rate. Without DT/HT pass
+  `beatmap.approach_rate`; with them pass
+  `preempt_to_approach_rate(difficulty_range(beatmap.approach_rate, 1800, 1200, 450) / clock_rate)`.
 - `clock_rate` — must match what was passed to `calculate`.
 - `hidden` — HD multiplier; scales with `approach_rate` (steeper bonus
   below AR10, flatter above).

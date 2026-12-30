@@ -62,9 +62,11 @@ def _drain_length(beatmap: OsuBeatmap) -> int:
 
 
 def calculate_difficulty_peppy_stars_for(beatmap: OsuBeatmap) -> int:
-    object_count = len(beatmap.objects)
-    return calculate_difficulty_peppy_stars(beatmap.circle_size, beatmap.overall_difficulty, beatmap.drain_rate,
-                                             object_count, _drain_length(beatmap))
+    circle_size, overall_difficulty, drain_rate = beatmap.unmodded_difficulty or (
+        beatmap.circle_size, beatmap.overall_difficulty, beatmap.drain_rate,
+    )
+    return calculate_difficulty_peppy_stars(circle_size, overall_difficulty, drain_rate,
+                                             len(beatmap.objects), _drain_length(beatmap))
 
 
 def calculate_spinner_score(duration_ms: float) -> float:
@@ -160,6 +162,10 @@ def calculate_score_based_miss_count(
     maximum_miss_count = _calculate_maximum_combo_based_miss_count(
         max_combo, slider_count, aim_top_weighted_slider_factor, score_max_combo, count_miss, total_imperfect_hits,
     )
+
+    # The easiest maps with very few objects have a multiplier of 0: combo gives no score there, so the score tells nothing about it.
+    if legacy_score_base_multiplier == 0:
+        return maximum_miss_count
 
     score_v1_multiplier = legacy_score_base_multiplier * legacy_score_multiplier
     relevant_combo_per_object = _calculate_relevant_score_combo_per_object(max_combo, maximum_legacy_combo_score, legacy_score_base_multiplier)
