@@ -4,6 +4,9 @@ Extracts just what the difficulty engine needs: hit objects classified as
 centre (don) / rim (kat) hits, or drumroll/swell (neither -- excluded
 from most evaluators), plus timing/slider-velocity context needed to
 compute each note's effective BPM.
+
+Maps made for osu! are converted the way the official game does it, see
+_convert.py.
 """
 
 from __future__ import annotations
@@ -11,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum, auto
 
+from .._convert_source import is_osu_beatmap, parse_source
 from .._diffutils import apply_difficulty_mods
 
 # TaikoModHardRock/TaikoModEasy scale SliderMultiplier (a `double` field in the
@@ -39,6 +43,10 @@ _CLAP_FLAG = 1 << 3
 class TaikoNote:
     start_time: float
     kind: TaikoObjectKind
+    # Only filled in for converted maps. The difficulty does not depend on them.
+    is_strong: bool = False
+    end_time: float | None = None
+    required_hits: int = 0  # swells only
 
     @property
     def is_hit(self) -> bool:
@@ -58,6 +66,7 @@ class TaikoBeatmap:
     slider_multiplier: float
     notes: list[TaikoNote]
     timing_points: list[TimingPoint]  # sorted by time ascending
+    is_convert: bool = False  # whether the map was made for osu! and converted
 
     def bpm_and_slider_velocity_at(self, time: float) -> tuple[float, float]:
         """Returns (BPM, effective slider-velocity multiplier) at a given time."""
@@ -80,7 +89,37 @@ class TaikoBeatmap:
         return bpm, scroll_speed
 
 
+def _apply_mods(overall_difficulty: float, slider_multiplier: float, mods: frozenset[str]) -> tuple[float, float]:
+    if "HR" in mods:
+        _, _, overall_difficulty, _ = apply_difficulty_mods(0.0, 0.0, overall_difficulty, 0.0, mods)
+        slider_multiplier *= _HR_SLIDER_MULTIPLIER
+    elif "EZ" in mods:
+        _, _, overall_difficulty, _ = apply_difficulty_mods(0.0, 0.0, overall_difficulty, 0.0, mods)
+        slider_multiplier *= _EZ_SLIDER_MULTIPLIER
+    return overall_difficulty, slider_multiplier
+
+
+def _convert_osu_file(text: str, mods: frozenset[str]) -> TaikoBeatmap:
+    from ._convert import convert
+
+    source = parse_source(text)
+    # The conversion does not see the mods, they only change the settings of the converted map.
+    notes, timing_points = convert(source)
+    overall_difficulty, slider_multiplier = _apply_mods(source.overall_difficulty, source.slider_multiplier, mods)
+
+    return TaikoBeatmap(
+        overall_difficulty=overall_difficulty,
+        slider_multiplier=slider_multiplier,
+        notes=notes,
+        timing_points=timing_points,
+        is_convert=True,
+    )
+
+
 def parse_osu_file(text: str, mods: frozenset[str] = frozenset()) -> TaikoBeatmap:
+    if is_osu_beatmap(text):
+        return _convert_osu_file(text, mods)
+
     section = None
     overall_difficulty = 5.0
     slider_multiplier = 1.4
@@ -130,12 +169,7 @@ def parse_osu_file(text: str, mods: frozenset[str] = frozenset()) -> TaikoBeatma
 
     timing_points.sort(key=lambda tp: tp.time)
 
-    if "HR" in mods:
-        _, _, overall_difficulty, _ = apply_difficulty_mods(0.0, 0.0, overall_difficulty, 0.0, mods)
-        slider_multiplier *= _HR_SLIDER_MULTIPLIER
-    elif "EZ" in mods:
-        _, _, overall_difficulty, _ = apply_difficulty_mods(0.0, 0.0, overall_difficulty, 0.0, mods)
-        slider_multiplier *= _EZ_SLIDER_MULTIPLIER
+    overall_difficulty, slider_multiplier = _apply_mods(overall_difficulty, slider_multiplier, mods)
 
     notes: list[TaikoNote] = []
     for start_time, object_type, hit_sound in raw_notes:

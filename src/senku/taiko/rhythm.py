@@ -92,9 +92,10 @@ class SameRhythmGrouping:
 
 
 class SamePatternGrouping:
-    def __init__(self, previous: "SamePatternGrouping | None", groups: list[SameRhythmGrouping]):
+    def __init__(self, previous: "SamePatternGrouping | None", groups: list[SameRhythmGrouping], is_convert: bool = False):
         self.previous = previous
         self.groups = groups
+        self.is_convert = is_convert
 
     @property
     def group_interval(self) -> float:
@@ -102,6 +103,9 @@ class SamePatternGrouping:
 
     @property
     def interval_ratio(self) -> float:
+        if self.previous is None and self.is_convert:
+            # The first group has no ratio in the reference. Native maps divide by 1 here, as they always have.
+            return 1.0
         prev = self.previous.group_interval if self.previous else 1.0
         return safe_divide(self.group_interval, prev)
 
@@ -166,7 +170,7 @@ def assign_ratios(all_objects: list[TaikoDifficultyHitObject]) -> None:
         obj.rhythm_data = RhythmData(ratio)
 
 
-def process_and_assign(note_objects: list[TaikoDifficultyHitObject]) -> None:
+def process_and_assign(note_objects: list[TaikoDifficultyHitObject], is_convert: bool = False) -> None:
     """Same-rhythm/same-pattern grouping -- hit objects only. Requires
     assign_ratios() to have already run on the full (unfiltered) object list."""
     rhythm_groups: list[SameRhythmGrouping] = []
@@ -179,7 +183,7 @@ def process_and_assign(note_objects: list[TaikoDifficultyHitObject]) -> None:
 
     pattern_groups: list[SamePatternGrouping] = []
     for grouped in _group_by_interval(rhythm_groups):
-        pattern_groups.append(SamePatternGrouping(pattern_groups[-1] if pattern_groups else None, grouped))
+        pattern_groups.append(SamePatternGrouping(pattern_groups[-1] if pattern_groups else None, grouped, is_convert))
 
     for pgroup in pattern_groups:
         for obj in pgroup.all_hit_objects():

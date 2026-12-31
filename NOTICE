@@ -1,19 +1,54 @@
 senku attribution notice
 =========================
 
-senku is an independent, from-scratch implementation. No source code was
-copied from any third-party project; every module in this repository was
-written by reading publicly available documentation and reference material
-describing the target algorithms, then re-implemented with original
-architecture, naming, and structure.
+senku is an independent, from-scratch implementation, apart from the
+conversion of osu! standard maps described at the end of this notice. No
+source code was copied from any third-party project; every other module in
+this repository was written by reading publicly available documentation and
+reference material describing the target algorithms, then re-implemented with
+original architecture, naming, and structure.
 
 Some of the difficulty/performance curve shapes and constants implemented
 here are derived from the publicly documented behaviour of ppy Pty Ltd's
 osu! difficulty and performance calculators (MIT Licence, copyright ppy Pty
 Ltd, https://github.com/ppy/osu). This notice is included so that
 attribution is preserved as required by that licence's terms, even though
-senku is not a fork, port, or redistribution of that codebase and is
-presented as a general-purpose rhythm game performance calculator.
+senku is not a fork or redistribution of that codebase and is presented as a
+general-purpose rhythm game performance calculator.
 
 This does not change senku's own licensing: senku itself is distributed
 under the MIT License (see LICENSE), copyright datenshicommunity.
+
+Conversion of osu! standard maps
+--------------------------------
+
+The following modules are ports, from C# to Python, of the beatmap
+converters and the beatmap decoder of ppy Pty Ltd's osu!
+(https://github.com/ppy/osu), and are covered by its licence:
+
+- src/senku/_convert_source.py
+- src/senku/mania/_convert.py
+- src/senku/taiko/_convert.py
+
+tests/test_mania.py and tests/test_taiko.py contain three small maps from
+its conversion tests, with their expected results.
+
+Copyright (c) 2025 ppy Pty Ltd <contact@ppy.sh>.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.

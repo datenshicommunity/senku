@@ -20,7 +20,8 @@ _MAX_REPETITION_INTERVAL = 16
 
 
 class MonoStreak:
-    def __init__(self):
+    def __init__(self, hit_type: TaikoObjectKind | None):
+        self.hit_type = hit_type
         self.hit_objects: list[TaikoDifficultyHitObject] = []
         self.parent: "AlternatingMonoPattern | None" = None
         self.index: int = 0
@@ -32,10 +33,6 @@ class MonoStreak:
     @property
     def last_hit_object(self) -> TaikoDifficultyHitObject:
         return self.hit_objects[-1]
-
-    @property
-    def hit_type(self) -> TaikoObjectKind:
-        return self.hit_objects[0].kind
 
     @property
     def run_length(self) -> int:
@@ -126,14 +123,16 @@ def _hit_type_or_none(obj: TaikoDifficultyHitObject) -> TaikoObjectKind | None:
     return obj.kind if obj.kind in (TaikoObjectKind.CENTRE, TaikoObjectKind.RIM) else None
 
 
-def _encode_mono_streaks(objects: list[TaikoDifficultyHitObject]) -> list[MonoStreak]:
+def _encode_mono_streaks(objects: list[TaikoDifficultyHitObject], is_convert: bool) -> list[MonoStreak]:
     streaks: list[MonoStreak] = []
     current: MonoStreak | None = None
 
     for obj in objects:
         previous = obj.previous_note(0)
         if current is None or previous is None or _hit_type_or_none(obj) != _hit_type_or_none(previous):
-            current = MonoStreak()
+            # The reference has no hit type for drum rolls and swells, so patterns that start with either of them can
+            # repeat each other. Native maps tell the two apart here, as they always have.
+            current = MonoStreak(_hit_type_or_none(obj) if is_convert else obj.kind)
             streaks.append(current)
         current.hit_objects.append(obj)
 
@@ -184,8 +183,8 @@ def _encode_repeating_hit_patterns(patterns: list[AlternatingMonoPattern]) -> li
     return hit_patterns
 
 
-def process_and_assign(objects: list[TaikoDifficultyHitObject]) -> None:
-    streaks = _encode_mono_streaks(objects)
+def process_and_assign(objects: list[TaikoDifficultyHitObject], is_convert: bool = False) -> None:
+    streaks = _encode_mono_streaks(objects, is_convert)
     patterns = _encode_alternating_mono_patterns(streaks)
     hit_patterns = _encode_repeating_hit_patterns(patterns)
 

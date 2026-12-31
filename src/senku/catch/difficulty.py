@@ -10,8 +10,10 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+import numpy as np
+
 from .._strain_skill import StrainDecaySkill
-from .beatmap import CatchBeatmap, CatchObjectKind
+from .beatmap import ALLOWED_CATCH_RANGE, CATCHER_BASE_SIZE, CatchBeatmap, CatchObjectKind
 
 NORMALIZED_HALF_CATCHER_WIDTH = 41.0
 ABSOLUTE_PLAYER_POSITIONING_ERROR = 16.0
@@ -37,6 +39,16 @@ class CatchDifficultyAttributes:
     max_combo: int
 
 
+def _to_single(value: float) -> float:
+    return float(np.float32(value))
+
+
+def _catch_width_in_single_precision(circle_size: float) -> float:
+    """CatchBeatmap.catch_width() with every step rounded the way the reference rounds it."""
+    scale = _to_single(1.0 - _to_single(0.7) * ((circle_size - 5) / 5))
+    return _to_single(_to_single(CATCHER_BASE_SIZE * scale) * _to_single(ALLOWED_CATCH_RANGE))
+
+
 def _build_movement_objects(beatmap: CatchBeatmap, clock_rate: float) -> list[_MovementObject]:
     # Only fruits and (non-tiny) droplets contribute to combo/difficulty --
     # tiny droplets and bananas are excluded entirely.
@@ -44,15 +56,20 @@ def _build_movement_objects(beatmap: CatchBeatmap, clock_rate: float) -> list[_M
     if len(palpable) < 2:
         return []
 
-    half_catcher_width = beatmap.catch_width() / 2
+    # The reference has widths and positions in single precision. That is not a detail: the "buzz" rule below looks for
+    # movements of exactly the same length. Native maps stay in double precision, as they always have been.
+    single = _to_single if beatmap.is_convert else float
+    catch_width = _catch_width_in_single_precision(beatmap.circle_size) if beatmap.is_convert else beatmap.catch_width()
+
+    half_catcher_width = catch_width / 2
     # Extra shrink beyond CS 5.5 -- applies only to movement/difficulty-object
     # construction, NOT to Catcher.CalculateCatchWidth itself (beatmap.catch_width()
     # above) and NOT to hyperdash-target detection at parse time (_compute_hyperdash
     # in beatmap.py uses the raw width). Below CS 5.5 this is a no-op.
-    half_catcher_width *= 1.0 - max(0.0, beatmap.circle_size - 5.5) * 0.0625
-    scaling_factor = NORMALIZED_HALF_CATCHER_WIDTH / half_catcher_width
+    half_catcher_width = single(half_catcher_width * single(1.0 - single(max(0.0, beatmap.circle_size - 5.5)) * 0.0625))
+    scaling_factor = single(NORMALIZED_HALF_CATCHER_WIDTH / half_catcher_width)
 
-    normalized_positions = [o.x * scaling_factor for o in palpable]
+    normalized_positions = [single(single(o.x) * scaling_factor) for o in palpable]
     times = [o.start_time / clock_rate for o in palpable]
 
     objects: list[_MovementObject] = []
@@ -61,14 +78,17 @@ def _build_movement_objects(beatmap: CatchBeatmap, clock_rate: float) -> list[_M
     for i in range(1, len(palpable)):
         normalized_position = normalized_positions[i]
         delta_time = times[i] - times[i - 1]
+        if beatmap.is_convert:
+            # The order of the reference, which leaves other rounding errors with a clock rate.
+            delta_time = (palpable[i].start_time - palpable[i - 1].start_time) / clock_rate
 
         player_position = min(
-            max(last_player_position, normalized_position - (NORMALIZED_HALF_CATCHER_WIDTH - ABSOLUTE_PLAYER_POSITIONING_ERROR)),
-            normalized_position + (NORMALIZED_HALF_CATCHER_WIDTH - ABSOLUTE_PLAYER_POSITIONING_ERROR),
+            max(last_player_position, single(normalized_position - (NORMALIZED_HALF_CATCHER_WIDTH - ABSOLUTE_PLAYER_POSITIONING_ERROR))),
+            single(normalized_position + (NORMALIZED_HALF_CATCHER_WIDTH - ABSOLUTE_PLAYER_POSITIONING_ERROR)),
         )
 
-        distance_moved = player_position - last_player_position
-        exact_distance_moved = normalized_position - last_player_position
+        distance_moved = single(player_position - last_player_position)
+        exact_distance_moved = single(normalized_position - last_player_position)
 
         prev_object = palpable[i - 1]
 

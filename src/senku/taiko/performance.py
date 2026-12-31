@@ -47,9 +47,13 @@ def calculate_pp(
     hidden: bool = False,
     flashlight: bool = False,
     easy: bool = False,
-    is_convert: bool = False,
+    is_convert: bool | None = None,
     is_classic: bool = False,
 ) -> dict:
+    """`is_convert` follows the difficulty attributes unless it is given."""
+    if is_convert is None:
+        is_convert = attributes.is_convert
+
     total_hits = judgements.total_hits
     # Deliberately NOT attributes.great_hit_window (that's doubled, for the
     # difficulty engine's internal use) -- the performance calculator computes
