@@ -3,6 +3,9 @@
 Only extracts what the difficulty/performance engine needs: column count,
 overall difficulty, and the note list (start time, column, end time for
 long notes). Not a general-purpose beatmap editor/parser.
+
+Maps made for osu! are converted the way the official game does it, see
+_convert.py.
 """
 
 from __future__ import annotations
@@ -12,6 +15,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .._convert_source import is_osu_beatmap, parse_source
 from .._diffutils import safe_round
 from .._legacy_sort import unstable_sort
 
@@ -32,6 +36,7 @@ class ManiaBeatmap:
     column_count: int
     overall_difficulty: float
     notes: list[ManiaNote]  # sorted by start_time ascending
+    is_convert: bool = False  # whether the map was made for osu! and converted
 
 
 _HOLD_NOTE_FLAG = 1 << 7  # bit 7 of the hitobject "type" byte marks a long note
@@ -62,7 +67,11 @@ def _x_to_column(x: float, column_count: int) -> int:
     return min(max(col, 0), column_count - 1)
 
 
-def parse_osu_file(text: str) -> ManiaBeatmap:
+def parse_osu_file(text: str, mods: frozenset[str] = frozenset()) -> ManiaBeatmap:
+    """`mods` can hold a key mod ("1K" to "9K"), which only does something for converted maps."""
+    if is_osu_beatmap(text):
+        return _convert_osu_file(text, mods)
+
     section = None
     circle_size = 4.0
     overall_difficulty = 5.0
@@ -134,4 +143,21 @@ def parse_osu_file(text: str) -> ManiaBeatmap:
         column_count=max(1, round(circle_size)),
         overall_difficulty=overall_difficulty,
         notes=notes,
+    )
+
+
+def _convert_osu_file(text: str, mods: frozenset[str]) -> ManiaBeatmap:
+    from ._convert import column_count, convert
+
+    source = parse_source(text)
+    columns = column_count(source, mods)
+    notes = convert(source, columns)
+    # The same order for notes at the same time as in parse_osu_file.
+    unstable_sort(notes, lambda a, b: round(a.start_time) - round(b.start_time))
+
+    return ManiaBeatmap(
+        column_count=columns,
+        overall_difficulty=source.overall_difficulty,
+        notes=notes,
+        is_convert=True,
     )

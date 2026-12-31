@@ -123,8 +123,14 @@ def build_difficulty_hit_objects(beatmap: TaikoBeatmap, clock_rate: float = 1.0)
     for i in range(2, len(notes)):
         note = notes[i]
         delta_time = times[i] - times[i - 1]
+        timing_time = notes[i].start_time
+        if beatmap.is_convert:
+            # The order in which the reference calculates these. It only matters with a clock rate: the rounding
+            # errors decide which intervals the rhythm skill sees as different.
+            delta_time = (notes[i].start_time - notes[i - 1].start_time) / clock_rate
+            timing_time = times[i] * clock_rate
 
-        bpm, sv = beatmap.bpm_and_slider_velocity_at(notes[i].start_time)
+        bpm, sv = beatmap.bpm_and_slider_velocity_at(timing_time)
         effective_bpm = max(1.0, bpm * (beatmap.slider_multiplier * sv * clock_rate))
 
         mono_index = None

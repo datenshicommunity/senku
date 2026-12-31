@@ -109,3 +109,42 @@ def test_catch_old_format_map_matches_official(load_fixture):
     assert attributes.max_combo == 42
     assert attributes.star_rating == pytest.approx(2.3261898082285235, rel=1e-6)
     assert pp == pytest.approx(53.916168621861104, rel=1e-6)
+
+
+def test_catch_convert_stays_in_the_playfield(osu_file):
+    """A slider made for osu! can leave the playfield, its fruits and droplets cannot (CatchHitObject.EffectiveX)."""
+    objects = ["400,100,1000,2,0,L|680:100,1,280", "100,100,3000,2,0,L|-180:100,1,280", "256,100,5000,1,0"]
+    convert = parse_osu_file(osu_file(objects))
+    native = parse_osu_file(osu_file(objects, general=("Mode: 2",)))
+
+    palpable = [[o.x for o in b.objects if o.kind.name in ("FRUIT", "DROPLET")] for b in (convert, native)]
+    assert palpable[0] == pytest.approx([400, 512, 512, 100, 0, 0, 256])
+    assert palpable[1] == pytest.approx([400, 540, 680, 100, -40, -180, 256])
+    assert calculate(convert).star_rating < calculate(native).star_rating
+
+
+def test_catch_convert_slider_before_the_first_timing_point(osu_file):
+    """The first timing point also applies to what comes before it: a droplet every half beat of 400 ms."""
+    text = osu_file(["100,100,999,2,0,L|240:100,1,140"], ["1000,400,4,2,0,100,1,0"], ["SliderTickRate:2"])
+    palpable = [o.start_time for o in parse_osu_file(text).objects if o.kind.name in ("FRUIT", "DROPLET")]
+    assert palpable == pytest.approx([999, 1199, 1399])
+
+
+# senku's own output. The star ratings were compared with the official calculator on 351 other osu! maps with four
+# mods: the combo is identical, and star ratings are within 1e-5 except for two (6e-4 at most).
+_CONVERTS = [
+    ("5127976.osu", set(), 1.0, 158, 1.1525863056031476),
+    ("5381367.osu", {"HR"}, 1.0, 1371, 8.03617915760605),
+    ("5129554.osu", set(), 1.5, 272, 3.58566973899099),
+    ("std_back_and_forth_edge_case.osu", set(), 1.0, 48, 2.1164453025717616),
+]
+
+
+@pytest.mark.parametrize("fixture_name, mods, clock_rate, expected_combo, expected_sr", _CONVERTS)
+def test_catch_convert_star_rating(load_fixture, fixture_name, mods, clock_rate, expected_combo, expected_sr):
+    beatmap = parse_osu_file(load_fixture(fixture_name), mods=frozenset(mods))
+    attributes = calculate(beatmap, clock_rate=clock_rate)
+
+    assert beatmap.is_convert
+    assert attributes.max_combo == expected_combo
+    assert attributes.star_rating == pytest.approx(expected_sr, rel=1e-9)

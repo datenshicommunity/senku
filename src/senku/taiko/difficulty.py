@@ -37,6 +37,7 @@ class TaikoDifficultyAttributes:
     consistency_factor: float
     stamina_top_strains: float
     great_hit_window: float
+    is_convert: bool = False
 
 
 def _rescale(sr: float) -> float:
@@ -45,16 +46,20 @@ def _rescale(sr: float) -> float:
     return 10.43 * math.log(sr / 8 + 1)
 
 
-def calculate(beatmap: TaikoBeatmap, clock_rate: float = 1.0, is_convert: bool = False, is_relax: bool = False) -> TaikoDifficultyAttributes:
+def calculate(beatmap: TaikoBeatmap, clock_rate: float = 1.0, is_convert: bool | None = None, is_relax: bool = False) -> TaikoDifficultyAttributes:
+    """`is_convert` follows the beatmap unless it is given."""
+    if is_convert is None:
+        is_convert = beatmap.is_convert
+
     objects = build_difficulty_hit_objects(beatmap, clock_rate)
 
     if not objects:
         ghw = 0.0
-        return TaikoDifficultyAttributes(0, 0, 0, 0, 0, 0, 1, 0, 0, ghw)
+        return TaikoDifficultyAttributes(0, 0, 0, 0, 0, 0, 1, 0, 0, ghw, is_convert)
 
-    colour_mod.process_and_assign(objects)
+    colour_mod.process_and_assign(objects, beatmap.is_convert)
     rhythm_mod.assign_ratios(objects)
-    rhythm_mod.process_and_assign([o for o in objects if o.is_hit])
+    rhythm_mod.process_and_assign([o for o in objects if o.is_hit], beatmap.is_convert)
 
     rhythm_skill = StrainDecaySkill(1.0, 0.4, lambda o: rhythm_mod.evaluate_strain_value(o))
     reading_state = reading_mod.ReadingSkillState()
@@ -180,6 +185,7 @@ def calculate(beatmap: TaikoBeatmap, clock_rate: float = 1.0, is_convert: bool =
         consistency_factor=consistency_factor,
         stamina_top_strains=stamina_difficult_strains,
         great_hit_window=ghw,
+        is_convert=is_convert,
     )
 
 

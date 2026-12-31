@@ -39,7 +39,8 @@ def parse_osu_file(text: str, mods: frozenset[str] = frozenset()) -> TaikoBeatma
   it feeds `EffectiveBPM` in `preprocessing.py`, which the Reading skill's
   difficulty curve is very sensitive to — star rating shifts noticeably
   under HR/EZ even on maps where OD is already saturated at 10 and the
-  hit-window change alone would be a no-op.
+  hit-window change alone would be a no-op. Neither changes what a
+  converted map is converted to.
 
 Returns a `TaikoBeatmap`:
 
@@ -49,15 +50,25 @@ Returns a `TaikoBeatmap`:
 | `slider_multiplier` | `float` | |
 | `notes` | `list[TaikoNote]` | Sorted by `start_time` |
 | `timing_points` | `list[TimingPoint]` | Sorted by `time`, used for BPM/scroll-speed lookups |
+| `is_convert` | `bool` | `True` for a map that was made for osu! standard |
 
 `TaikoNote` has `start_time` and `kind` (`TaikoObjectKind.CENTRE` [don],
 `RIM` [kat], `DRUMROLL`, `SWELL`); `is_hit` is `True` for `CENTRE`/`RIM`
-only. `TimingPoint` has `time`, `beat_length` (negative = inherited SV
+only. For converted maps, notes also have `is_strong`, `end_time` (drum rolls
+and swells) and `required_hits` (swells); native maps leave them at their
+defaults. `TimingPoint` has `time`, `beat_length` (negative = inherited SV
 point, positive = uninherited ms-per-beat), `scroll_speed`.
 
 `TaikoBeatmap.bpm_and_slider_velocity_at(time)` returns `(bpm,
 effective_sv_multiplier)` at a given timestamp, honoring inherited/
 uninherited timing point chaining.
+
+### Converted maps
+
+An osu! standard map (`Mode: 0`, or no `Mode` line) is converted the way the
+game does it: circles become hits, spinners become swells, and sliders become
+either a drum roll or a series of hits, depending on their speed and length.
+Slider velocities become scroll speeds.
 
 ## `difficulty.calculate`
 
@@ -65,14 +76,14 @@ uninherited timing point chaining.
 def calculate(
     beatmap: TaikoBeatmap,
     clock_rate: float = 1.0,
-    is_convert: bool = False,
+    is_convert: bool | None = None,
     is_relax: bool = False,
 ) -> TaikoDifficultyAttributes
 ```
 
 - `clock_rate` — `1.5` for DT/NC, `0.75` for HT.
-- `is_convert` — set for std→taiko converted beatmaps; affects some
-  internal scaling.
+- `is_convert` — affects some internal scaling. Follows
+  `beatmap.is_convert` unless it is given.
 - `is_relax` — taiko's own Relax handling at the difficulty-calculation
   level (separate from `RX`-style performance-only mods in other modes).
 
@@ -90,6 +101,7 @@ Returns `TaikoDifficultyAttributes`:
 | `consistency_factor` | Strain consistency scaling |
 | `stamina_top_strains` | Top-weighted stamina strains |
 | `great_hit_window` | Hit window for the 300/"great" judgement, derived from OD |
+| `is_convert` | Whether the map was calculated as a converted one |
 
 ## `performance.calculate_pp`
 
@@ -102,7 +114,7 @@ def calculate_pp(
     hidden: bool = False,
     flashlight: bool = False,
     easy: bool = False,
-    is_convert: bool = False,
+    is_convert: bool | None = None,
     is_classic: bool = False,
 ) -> dict
 ```
@@ -116,7 +128,7 @@ def calculate_pp(
   family, see `_compute_difficulty_value`).
 - `easy` — EZ performance multiplier (`×0.975` on the difficulty
   component).
-- `is_convert` — must match `calculate`.
+- `is_convert` — follows `attributes.is_convert` unless it is given.
 - `is_classic` — affects the deviation/accuracy model for classic
   (non-lazer) scores.
 
@@ -140,4 +152,4 @@ Returns a `dict`, not a float:
 | `HD` | `hidden=True` on `calculate_pp` |
 | `FL` | `flashlight=True` on `calculate_pp` |
 | `RX` (Relax) | `is_relax=True` on `calculate` — a genuine difficulty-level change in taiko (zeroes colour's contribution and divides stamina's by 1.5 inside strain-peak combination), unlike osu!std where RX only affects pp. No dedicated performance-side RX handling needed beyond that. |
-| Convert (std→taiko) | `is_convert=True` on both `calculate` and `calculate_pp` |
+| Convert (std→taiko) | Nothing to pass: `parse_osu_file` recognises osu! standard maps |

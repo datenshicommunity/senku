@@ -28,12 +28,13 @@ print(sr, pp, max_combo(beatmap))
 ## `parse_osu_file`
 
 ```python
-def parse_osu_file(text: str) -> ManiaBeatmap
+def parse_osu_file(text: str, mods: frozenset[str] = frozenset()) -> ManiaBeatmap
 ```
 
-No mod parameters — mania's DT/HT are handled via `clock_rate` on
-`star_rating`, and EZ/NF/HR have no difficulty effect in this
-implementation (only the pp-side multipliers in `calculate_pp`).
+- `mods` — only the key mods `1K` to `9K`, and only for converted maps (see
+  below); everything else in it is ignored. DT/HT are handled via
+  `clock_rate` on `star_rating`, and EZ/NF/HR have no difficulty effect in
+  this implementation (only the pp-side multipliers in `calculate_pp`).
 
 Returns a `ManiaBeatmap`:
 
@@ -42,6 +43,7 @@ Returns a `ManiaBeatmap`:
 | `column_count` | `int` | Number of playfield columns (keys) |
 | `overall_difficulty` | `float` | Used only for the perfect/great hit-window definition upstream, not by senku's star rating or pp formulas |
 | `notes` | `list[ManiaNote]` | Sorted by `start_time` ascending |
+| `is_convert` | `bool` | `True` for a map that was made for osu! standard |
 
 `ManiaNote` has `start_time`, `end_time` (equal to `start_time` for a
 regular note), `column`, and an `is_hold` property (`end_time >
@@ -51,6 +53,21 @@ Column assignment (`x` position → column index) deliberately narrows to
 `float32` at each step to match the reference client's single-precision
 arithmetic — a note landing on or near a column boundary can otherwise be
 misclassified in double precision.
+
+### Converted maps
+
+An osu! standard map (`Mode: 0`, or no `Mode` line) is converted the way the
+game does it, note for note — including the patterns that depend on its
+random numbers, which are seeded from the difficulty settings of the map.
+
+The settings of the map and its share of sliders and spinners decide the
+number of columns (4 to 7). A key mod overrides it:
+
+```python
+beatmap = parse_osu_file(text, mods=frozenset({"4K"}))
+```
+
+Key mods do nothing on maps that were made for mania.
 
 ## `difficulty.star_rating`
 
@@ -105,3 +122,4 @@ mods beyond what's modeled here.
 | `HT`/`DC` | `clock_rate=0.75` on `star_rating` |
 | `NF` | `no_fail=True` on `calculate_pp` |
 | `EZ` | `easy=True` on `calculate_pp` |
+| `1K` to `9K` | `parse_osu_file(text, mods={"4K"})` — converted maps only |

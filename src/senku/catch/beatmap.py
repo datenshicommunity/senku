@@ -10,6 +10,7 @@ import math
 from dataclasses import dataclass, field
 from enum import Enum, auto
 
+from .._convert_source import is_osu_beatmap
 from .._diffutils import apply_difficulty_mods
 from .._legacy_beat_length import (
     TimingPoint, beat_length_at, parse_format_version, precision_adjusted_beat_length, tick_distance_multiplier,
@@ -31,6 +32,7 @@ _MAX_SLIDER_REPEATS = 9000
 
 BASE_SCORING_DISTANCE = 100.0
 CATCHER_BASE_SIZE = 106.75
+PLAYFIELD_WIDTH = 512.0
 ALLOWED_CATCH_RANGE = 0.8
 BASE_DASH_SPEED = 1.0
 
@@ -65,6 +67,7 @@ class CatchBeatmap:
     slider_multiplier: float
     slider_tick_rate: float
     objects: list[CatchObject] = field(default_factory=list)  # sorted, palpable, non-banana/tiny excluded already handled by caller as needed
+    is_convert: bool = False  # made for osu!
 
     def catch_width(self) -> float:
         # Mirrors Catcher.CalculateCatchWidth exactly -- no legacy rounding fudge
@@ -147,6 +150,12 @@ def parse_osu_file(text: str, mods: frozenset[str] = frozenset()) -> CatchBeatma
         approach_rate = overall_difficulty
 
     timing_points.sort(key=lambda tp: tp.time)
+
+    is_convert = is_osu_beatmap(text)
+    if is_convert:
+        # In the reference the first timing point also applies to what comes before it; without any, a beat is 1000 ms.
+        first_beat_length = next((tp.beat_length for tp in timing_points if tp.beat_length > 0), 1000.0)
+        timing_points.insert(0, TimingPoint(time=-math.inf, beat_length=first_beat_length))
 
     # Catch only uses CS (catcher width) and AR (approach-rate-driven performance
     # bonuses downstream) out of the four BeatmapDifficulty stats, so 0.0
@@ -234,6 +243,12 @@ def parse_osu_file(text: str, mods: frozenset[str] = frozenset()) -> CatchBeatma
 
     objects.sort(key=lambda o: o.start_time)
 
+    if is_convert:
+        # Sliders made for osu! can leave the playfield. The reference keeps their fruits and droplets at its edge
+        # (CatchHitObject.EffectiveX).
+        for obj in objects:
+            obj.x = min(max(obj.x, 0.0), PLAYFIELD_WIDTH)
+
     _compute_hyperdash(objects, circle_size)
 
     return CatchBeatmap(
@@ -242,6 +257,7 @@ def parse_osu_file(text: str, mods: frozenset[str] = frozenset()) -> CatchBeatma
         slider_multiplier=slider_multiplier,
         slider_tick_rate=slider_tick_rate,
         objects=objects,
+        is_convert=is_convert,
     )
 
 

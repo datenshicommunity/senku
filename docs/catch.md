@@ -50,6 +50,7 @@ Returns a `CatchBeatmap`:
 | `slider_multiplier` | `float` | |
 | `slider_tick_rate` | `float` | |
 | `objects` | `list[CatchObject]` | Sorted, includes bananas (see below) |
+| `is_convert` | `bool` | `True` for a map that was made for osu! standard |
 
 `CatchBeatmap.catch_width()` returns the catcher's effective catch width
 in playfield units, derived from `circle_size` (no legacy rounding fudge,
@@ -67,6 +68,12 @@ HR's RNG stream synchronized past beatmaps containing spinners),
 no HR jitter, unlike standalone fruits), `hyper_dash_target`, and
 `distance_to_hyper_dash`; `hyper_dash` is `True` when
 `hyper_dash_target is not None`.
+
+osu! standard maps (`Mode: 0`, or no `Mode` line) are read the way the game
+converts them. Their sliders can leave the playfield; `x` stays within 0 to
+512 for those maps. Their star ratings usually agree with the game to 7 or more
+digits, not to the last one as in mania and taiko: senku calculates slider
+paths and hyperdashes in double precision, the game in single precision.
 
 ## `difficulty.calculate`
 

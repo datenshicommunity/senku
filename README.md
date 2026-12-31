@@ -101,11 +101,11 @@ passed to `calculate`/`calculate_pp`). Full matrix, including which
 function each mod's parameter lives on: [docs/osu.md](docs/osu.md#mod-support-matrix).
 
 `mania` supports `DT`/`HT`/`NC`/`DC` (via `clock_rate` on `star_rating`)
-and `NF`/`EZ` (via `no_fail=`/`easy=` on `calculate_pp`) — see
+and `NF`/`EZ` (via `no_fail=`/`easy=` on `calculate_pp`), plus `1K` to `9K`
+on converted maps (via `parse_osu_file(text, mods=...)`) — see
 [docs/mania.md](docs/mania.md#mod-support-matrix).
 
-`taiko` supports `DT`/`HT`/`NC`/`DC`/`HR`/`EZ`/`HD`/`FL`/`RX`, plus
-std→taiko convert handling — see
+`taiko` supports `DT`/`HT`/`NC`/`DC`/`HR`/`EZ`/`HD`/`FL`/`RX` — see
 [docs/taiko.md](docs/taiko.md#mod-support-matrix). HR/EZ scale OD *and*
 `slider_multiplier` (not just OD), and RX is a genuine difficulty-level
 change in taiko, unlike osu!std.
@@ -120,6 +120,14 @@ For osu! standard scores with a known legacy total score (real submitted
 plays), pass `legacy_total_score=` to `calculate_pp` for a more precise
 miss-count estimate on combo-broken plays than the combo-based heuristic
 alone — see [docs/osu.md](docs/osu.md#legacy-scorev1-simulation).
+
+### Converted maps
+
+`parse_osu_file` of `mania`, `taiko` and `catch` also takes osu! standard maps
+and converts them the way the game does, so there is nothing else to do for
+converts. `beatmap.is_convert` is set on the result. See
+[docs/mania.md](docs/mania.md#converted-maps) and
+[docs/taiko.md](docs/taiko.md#converted-maps).
 
 ## Design notes
 
